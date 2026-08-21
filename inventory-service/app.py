@@ -1,64 +1,62 @@
-from flask import Flask, jsonify
-import threading
-import time
-import requests
+from flask import Flask, jsonify, request
+import hmac
+import hashlib
 
 app = Flask(__name__)
 
-# In-memory cache of the latest known stock
-stock_cache = {}
+SECRET = b"northstar-secret"
 
-# Original specification: poll every 5 minutes
-POLL_INTERVAL = 300
-
-
-# -----------------------------
-# Simulated Warehouse API
-# -----------------------------
-@app.route("/warehouse/stock", methods=["GET"])
-def warehouse_stock():
-    """
-    Simulates the warehouse's inventory API.
-    """
-
-    stock_data = {
-        "SKU123": 15,
-        "SKU456": 8,
-        "SKU789": 0
-    }
-
-    return jsonify(stock_data)
+# Replaces the old polling-based cache updates
+stock_cache = {
+    "SKU123": 15,
+    "SKU456": 8,
+    "SKU789": 0
+}
 
 
-# -----------------------------
-# Poll warehouse API
-# -----------------------------
-def poll_warehouse():
-    while True:
-        try:
-            response = requests.get(
-                "http://127.0.0.1:5000/warehouse/stock",
-                timeout=5
-            )
+@app.route("/webhook", methods=["POST"])
+def inventory_webhook():
+    payload = request.get_data()
+    received_signature = request.headers.get("X-Signature", "")
 
-            response.raise_for_status()
+    expected_signature = hmac.new(
+        SECRET,
+        payload,
+        hashlib.sha256
+    ).hexdigest()
 
-            latest_stock = response.json()
+    if not hmac.compare_digest(
+        received_signature,
+        expected_signature
+    ):
+        return jsonify({
+            "message": "Invalid signature"
+        }), 401
 
-            stock_cache.clear()
-            stock_cache.update(latest_stock)
+    try:
+        data = request.get_json()
 
-            print("Stock cache updated:", stock_cache)
+        product_id = data["product_id"]
+        stock = data["stock"]
 
-        except requests.RequestException as error:
-            print("Warehouse polling failed:", error)
+        stock_cache[product_id] = stock
 
-        time.sleep(POLL_INTERVAL)
+        print(
+            f"Stock updated: {product_id} = {stock}"
+        )
+
+        return jsonify({
+            "message": "Stock updated successfully",
+            "product_id": product_id,
+            "stock": stock
+        }), 200
+
+    except (KeyError, TypeError, ValueError):
+        return jsonify({
+            "message": "Invalid webhook payload"
+        }), 400
 
 
-# -----------------------------
-# Query stock
-# -----------------------------
 @app.route("/stock/<product_id>", methods=["GET"])
 def get_stock(product_id):
 
@@ -76,21 +74,7 @@ def get_stock(product_id):
     })
 
 
-# -----------------------------
-# Start poller
-# -----------------------------
-def start_poller():
-    poller = threading.Thread(
-        target=poll_warehouse,
-        daemon=True
-    )
-
-    poller.start()
-
-
 if __name__ == "__main__":
-    start_poller()
-
     app.run(
         port=5000,
         debug=True,

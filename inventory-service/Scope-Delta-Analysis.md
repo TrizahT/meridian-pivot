@@ -1,79 +1,103 @@
 # Scope Delta Analysis
 
-## Client Change
+## Client
 
-The original requirement was to synchronize warehouse inventory by polling the warehouse API every five minutes.
+Solstice Events Co.
 
-During the sprint, the client announced that the polling method would be discontinued within 48 hours. The synchronization mechanism therefore had to change from periodic polling to a webhook push model without extending the deadline.
+## Original Requirement
+
+The original kiosk service used a synchronous REST API provided by the badge-printer vendor.
+
+The expected workflow was:
+
+Staff scans attendee QR code → kiosk calls printer API → kiosk waits for the print success response → attendee is marked as checked in.
+
+The system also had to prevent an attendee who had already been checked in from receiving a second badge.
+
+## Pivot
+
+The badge-printer vendor deprecated the synchronous API with no deadline extension.
+
+The new requirement was to use an asynchronous architecture. The kiosk must publish a print request to a message queue and expose a webhook endpoint that receives a callback when the printer completes the job.
+
+The attendee must remain in a pending state until the webhook confirmation is received.
 
 ## Original Scope
 
-The original architecture was:
+* Synchronous printer REST call.
+* Wait for immediate printer response.
+* Mark attendee as checked in after successful print response.
+* Duplicate-scan protection.
 
-Warehouse API
-→ Poll every 5 minutes
-→ Update stock cache
-→ Expose stock query endpoint
+## New Scope
 
-The original implementation used a polling function to request the latest warehouse inventory and update the local cache.
-
-## Changed Scope
-
-The revised architecture is:
-
-Warehouse
-→ Webhook POST request
-→ HMAC signature verification
-→ Update stock cache
-→ Expose stock query endpoint
-
-The polling mechanism was removed. A webhook endpoint was introduced to receive stock changes, verify the request signature, and update the cache.
+* Asynchronous message queue for print requests.
+* Webhook endpoint for printer callbacks.
+* Webhook signature verification.
+* PENDING attendee state.
+* PRINTED/Checked In state after webhook confirmation.
+* Duplicate-scan protection while pending and after printing.
+* Protection against callbacks belonging to old print jobs.
 
 ## Scope Delta
 
 ### Dropped
 
-- Five-minute warehouse polling.
-- The polling loop and its scheduled requests.
+* Synchronous printer API call.
+* Waiting for an immediate printer response.
 
 ### Modified
 
-- The inventory synchronization mechanism.
-- The process responsible for updating the stock cache.
+* Attendee check-in state management.
+* Badge printing workflow.
+* Duplicate-scan handling.
 
 ### Added
 
-- Webhook endpoint.
-- HMAC-SHA256 signature verification.
-- Webhook request validation.
-- Webhook-based cache updates.
+* Message queue.
+* Asynchronous printer worker.
+* Printer webhook callback.
+* HMAC-SHA256 webhook verification.
+* PENDING state.
+* Job ID tracking.
+* Out-of-order webhook protection.
+* UI polling/status update for the pending-to-checked-in transition.
 
-## Reprioritized Backlog
+## Cost of the Pivot
 
-The webhook implementation became the highest priority after the client announced the polling change.
+The pivot required replacing the original synchronous printing flow with an asynchronous architecture.
 
-Non-essential interface improvements were deprioritized so that the core inventory synchronization service could meet the unchanged deadline.
+Development effort was required to implement the message queue, printer worker, webhook callback, signature verification, job tracking, pending state and regression tests.
+
+The UI also had to change because the check-in result could no longer be displayed immediately after the scan.
+
+Additional testing was required for duplicate scans, invalid webhook signatures and callbacks belonging to an old job.
+
+The core attendee records and QR-scan entry point could be retained, reducing the amount of functionality that needed to be rebuilt.
 
 ## Trade-offs
 
-The webhook approach removes the delay associated with waiting for the next polling interval and avoids repeatedly requesting the warehouse API when no stock changes have occurred.
+The asynchronous design prevents the kiosk from blocking while waiting for the printer and better reflects the vendor's new API model.
 
-However, the new approach depends on the warehouse successfully delivering webhook events. It also requires secure signature verification and handling of invalid requests.
+However, the system now depends on successful asynchronous message delivery and webhook callbacks. Additional state management is therefore required to prevent duplicate badges and incorrectly processed callbacks.
 
-The decision was to prioritize reliable and secure event processing over retaining the original polling mechanism as a fallback.
+The implementation prioritised the new mandatory architecture over non-essential interface features because the deadline did not change.
 
-## Regression Check
+## Regression Checks
 
-The existing inventory query endpoint remained functional after the architectural change.
+The following were tested:
 
-Tests confirmed that:
-
-- A valid webhook updates the stock cache.
-- A valid updated stock value can be retrieved through the existing query endpoint.
-- An invalid webhook signature is rejected.
-- An unknown product returns a not-found response.
-- The obsolete polling mechanism is no longer running.
+* A valid attendee scan creates a PENDING print job.
+* The printer worker processes the queued job.
+* A valid webhook changes the attendee from PENDING to PRINTED.
+* The UI displays Printing pending before confirmation.
+* The UI displays Checked In after confirmation.
+* A duplicate scan of a PENDING attendee is rejected.
+* A duplicate scan of a PRINTED attendee is rejected.
+* An invalid webhook signature is rejected.
+* A callback containing an old job ID is ignored.
+* At least three test attendees can be processed.
 
 ## Final Outcome
 
-The revised implementation meets the new client requirement by replacing warehouse polling with a verified webhook push model while retaining the inventory query functionality.
+The final implementation satisfies the revised asynchronous specification by replacing the synchronous printer interaction with a message queue and verified webhook callback while retaining duplicate-scan protection and the attendee check-in workflow.

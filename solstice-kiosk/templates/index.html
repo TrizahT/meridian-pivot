@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Solstice Check-In</title>
+</head>
+<body>
+    <h1>Solstice Event Check-In</h1>
+
+    <input id="attendeeId" placeholder="Attendee ID">
+    <button onclick="scanAttendee()">Scan QR</button>
+
+    <p id="message"></p>
+
+    <script>
+        async function scanAttendee() {
+            const attendeeId =
+                document.getElementById("attendeeId").value;
+
+            const response = await fetch(
+                `/scan/${attendeeId}`,
+                { method: "POST" }
+            );
+
+            const data = await response.json();
+
+            if (response.status === 202) {
+                document.getElementById("message").innerText =
+                    "Printing pending...";
+                checkStatus(attendeeId);
+            } else {
+                document.getElementById("message").innerText =
+                    data.message || data.error;
+            }
+        }
+
+        async function checkStatus(attendeeId) {
+            const response = await fetch(
+                `/status/${attendeeId}`
+            );
+
+            const data = await response.json();
+
+            if (data.status === "PENDING") {
+                document.getElementById("message").innerText =
+                    "Printing pending...";
+                setTimeout(
+                    () => checkStatus(attendeeId),
+                    1000
+                );
+            } else if (data.status === "PRINTED") {
+                document.getElementById("message").innerText =
+                    "Checked In";
+            }
+        }
+    </script>
+</body>
+</html>

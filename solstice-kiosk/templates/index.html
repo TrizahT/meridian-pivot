@@ -1,39 +1,196 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Solstice Check-In</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solstice Event Check-In</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+        }
+
+        .kiosk {
+            width: 420px;
+            background: white;
+            padding: 35px;
+            border-radius: 14px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+            text-align: center;
+        }
+
+        h1 {
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 28px;
+        }
+
+        label {
+            display: block;
+            text-align: left;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        input {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 16px;
+            margin-bottom: 15px;
+        }
+
+        button {
+            width: 100%;
+            padding: 13px;
+            border: none;
+            border-radius: 8px;
+            background: #222;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .status-box {
+            margin-top: 25px;
+            padding: 18px;
+            border-radius: 10px;
+            background: #f4f6f8;
+            min-height: 65px;
+        }
+
+        .status-title {
+            font-size: 13px;
+            color: #777;
+            margin-bottom: 6px;
+        }
+
+        #message {
+            font-size: 18px;
+            font-weight: bold;
+        }
+    </style>
 </head>
+
 <body>
+
+<div class="kiosk">
+
     <h1>Solstice Event Check-In</h1>
 
-    <input id="attendeeId" placeholder="Attendee ID">
-    <button onclick="scanAttendee()">Scan QR</button>
+    <div class="subtitle">
+        Scan an attendee QR code to begin badge printing.
+    </div>
 
-    <p id="message"></p>
+    <label for="attendeeId">Attendee ID</label>
 
-    <script>
-        async function scanAttendee() {
-            const attendeeId =
-                document.getElementById("attendeeId").value;
+    <input
+        id="attendeeId"
+        type="text"
+        placeholder="e.g. A001"
+    >
+
+    <button id="scanButton" onclick="scanAttendee()">
+        Scan Attendee
+    </button>
+
+    <div class="status-box">
+
+        <div class="status-title">
+            CHECK-IN STATUS
+        </div>
+
+        <div id="message">
+            Ready to scan
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+    async function scanAttendee() {
+
+        const attendeeId =
+            document.getElementById("attendeeId").value.trim();
+
+        const message =
+            document.getElementById("message");
+
+        const button =
+            document.getElementById("scanButton");
+
+        if (!attendeeId) {
+            message.innerText = "Enter an attendee ID";
+            return;
+        }
+
+        button.disabled = true;
+
+        try {
 
             const response = await fetch(
                 `/scan/${attendeeId}`,
-                { method: "POST" }
+                {
+                    method: "POST"
+                }
             );
 
             const data = await response.json();
 
             if (response.status === 202) {
-                document.getElementById("message").innerText =
-                    "Printing pending...";
-                checkStatus(attendeeId);
-            } else {
-                document.getElementById("message").innerText =
-                    data.message || data.error;
-            }
-        }
 
-        async function checkStatus(attendeeId) {
+                message.innerText = "Printing pending...";
+
+                checkStatus(attendeeId);
+
+            } else {
+
+                message.innerText =
+                    data.message || data.error;
+
+                button.disabled = false;
+            }
+
+        } catch (error) {
+
+            message.innerText =
+                "Unable to contact check-in service.";
+
+            button.disabled = false;
+        }
+    }
+
+
+    async function checkStatus(attendeeId) {
+
+        const message =
+            document.getElementById("message");
+
+        const button =
+            document.getElementById("scanButton");
+
+        try {
+
             const response = await fetch(
                 `/status/${attendeeId}`
             );
@@ -41,17 +198,39 @@
             const data = await response.json();
 
             if (data.status === "PENDING") {
-                document.getElementById("message").innerText =
+
+                message.innerText =
                     "Printing pending...";
+
                 setTimeout(
                     () => checkStatus(attendeeId),
                     1000
                 );
+
             } else if (data.status === "PRINTED") {
-                document.getElementById("message").innerText =
-                    "Checked In";
+
+                message.innerText =
+                    "✓ Checked In";
+
+                button.disabled = false;
+
+            } else {
+
+                message.innerText =
+                    data.status;
+
+                button.disabled = false;
             }
+
+        } catch (error) {
+
+            message.innerText =
+                "Unable to check printing status.";
+
+            button.disabled = false;
         }
-    </script>
+    }
+</script>
+
 </body>
 </html>

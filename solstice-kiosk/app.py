@@ -9,13 +9,13 @@ import requests
 
 app = Flask(__name__)
 
-# Simulated vendor message queue
+
 print_queue = Queue()
 
-# Shared secret used to verify printer webhook callbacks
+
 WEBHOOK_SECRET = b"solstice-secret"
 
-# Attendee records
+
 attendees = {
     "A001": {"name": "Alice", "status": "NOT_CHECKED_IN", "job_id": None},
     "A002": {"name": "Brian", "status": "NOT_CHECKED_IN", "job_id": None},
@@ -30,10 +30,9 @@ def printer_worker():
 
         print("Print request received:", job)
 
-        # Simulate asynchronous printer processing
         time.sleep(3)
 
-        # Simulate the printer sending a webhook callback
+       
         payload = (
             '{"job_id": "' + job["job_id"] +
             '", "attendee_id": "' + job["attendee_id"] +
@@ -89,7 +88,7 @@ def scan_attendee(attendee_id):
 
     attendee = attendees[attendee_id]
 
-    # Prevent duplicate badge requests
+    
     if attendee["status"] in ["PENDING", "PRINTED"]:
         return jsonify({
             "message": "Attendee already has a badge request",
@@ -97,7 +96,7 @@ def scan_attendee(attendee_id):
             "status": attendee["status"]
         }), 409
 
-    # Create exactly one print job
+    
     job_id = str(uuid.uuid4())
 
     attendee["status"] = "PENDING"
@@ -147,7 +146,7 @@ def printer_webhook():
         hashlib.sha256
     ).hexdigest()
 
-    # Reject unauthenticated callbacks
+   
     if not hmac.compare_digest(
         received_signature,
         expected_signature
@@ -170,14 +169,14 @@ def printer_webhook():
 
         attendee = attendees[attendee_id]
 
-        # Ignore callbacks belonging to an old job
+        
         if attendee["job_id"] != job_id:
             return jsonify({
                 "message": "Webhook ignored",
                 "reason": "Job does not match current attendee request"
             }), 409
 
-        # Ignore duplicate webhook confirmations
+       
         if attendee["status"] == "PRINTED":
             return jsonify({
                 "message": "Webhook already processed"

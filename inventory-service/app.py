@@ -6,7 +6,7 @@ app = Flask(__name__)
 
 SECRET = b"northstar-secret"
 
-# Replaces the old polling-based cache updates
+
 stock_cache = {
     "SKU123": 15,
     "SKU456": 8,

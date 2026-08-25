@@ -2,7 +2,7 @@ import requests
 
 payload = b'{"job_id": "fake-job", "attendee_id": "A003", "status": "PRINTED"}'
 
-# Deliberately incorrect signature
+
 signature = "this-is-not-a-valid-signature"
 
 response = requests.post(
